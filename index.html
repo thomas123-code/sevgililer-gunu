@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Valentine's Mobile Wheel</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --p: #FF1744; --g: #FFD700; --bg: radial-gradient(circle, #2d1b1f, #1a0a0f); }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        body { background: var(--bg); color: white; min-height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+
+        /* Mobil Konteyner */
+        .app-wrapper { width: 100%; max-width: 450px; padding: 20px; text-align: center; }
+
+        /* Lüks Mobil Çark */
+        .wheel-wrap {
+            position: relative;
+            width: 85vw; height: 85vw;
+            max-width: 380px; max-height: 380px;
+            margin: 30px auto;
+        }
+
+        /* Sabit Altın Ok */
+        .mobile-arrow {
+            position: absolute; top: -20px; left: 50%; transform: translateX(-50%);
+            width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent;
+            border-top: 30px solid var(--g); z-index: 100; filter: drop-shadow(0 0 10px gold);
+        }
+
+        #wheel {
+            width: 100%; height: 100%; border-radius: 50%;
+            border: 6px solid #D4AF37; box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+            transition: transform 7s cubic-bezier(0.1, 0, 0.1, 1);
+        }
+
+        .spin-btn {
+            width: 100%; padding: 18px; border-radius: 50px; border: none;
+            background: linear-gradient(45deg, var(--p), #FF4081);
+            color: white; font-size: 1.3rem; font-weight: 800; cursor: pointer;
+            box-shadow: 0 8px 25px rgba(255, 23, 68, 0.4);
+        }
+
+        .spin-btn:disabled { filter: grayscale(1); opacity: 0.6; transform: scale(0.95); }
+
+        /* Popup */
+        .pop { position: fixed; inset: 0; background: rgba(0,0,0,0.95); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+        .pop-card { background: #1a0a0f; border: 2px solid var(--g); border-radius: 25px; padding: 30px; width: 100%; text-align: center; }
+        .code { background: #000; padding: 15px; border: 1px dashed var(--g); color: var(--g); font-size: 1.6rem; margin: 20px 0; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="app-wrapper">
+        <h1 style="font-size: 1.8rem; text-transform: uppercase; color: #fff;">ŞANS ÇARKINI ÇEVİR</h1>
+        <p style="color: #ffb2bc; font-size: 0.85rem; margin-top: 5px;">Sevgililer Günü Özel Hediyeni Yakala!</p>
+
+        <div class="wheel-wrap">
+            <div class="mobile-arrow"></div>
+            <canvas id="wheel" width="500" height="500"></canvas>
+        </div>
+
+        <button class="spin-btn" id="go">ÇARKI ÇEVİR</button>
+        <p id="msg" style="margin-top: 15px; font-size: 0.8rem; color: #ffb2bc;"></p>
+    </div>
+
+    <div class="pop" id="pop">
+        <div class="pop-card">
+            <h2 style="color: var(--g);">TEBRİKLER! 🎉</h2>
+            <p id="p-txt" style="margin: 15px 0; font-size: 1.1rem;"></p>
+            <div class="code" id="p-code">----</div>
+            <button class="spin-btn" onclick="location.reload()">KAPAT</button>
+        </div>
+    </div>
+
+    <script>
+        const ITEMS = [
+            { t: "250₺ NAKİT", c: "#FF1744", active: true },
+            { t: "1000₺ NAKİT", c: "#9C27B0", active: false },
+            { t: "100FS 2₺", c: "#2196F3", active: true },
+            { t: "1000FS 1₺", c: "#00BCD4", active: false },
+            { t: "50FS 10₺", c: "#4CAF50", active: true },
+            { t: "%100 BONUS", c: "#FF9800", active: false },
+            { t: "%75 KAYIP", c: "#FF5722", active: false },
+            { t: "HEDİYE", c: "#E91E63", active: false }
+        ];
+
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+        const btn = document.getElementById('go');
+
+        // 🛡️ GELİŞMİŞ MOBİL DİJİTAL KİMLİK
+        function getMobileID() {
+            let id = "";
+            // Ekran ve İşlemci bilgileri (Gizli sekmede değişmez)
+            id += window.screen.width + "x" + window.screen.height;
+            id += navigator.hardwareConcurrency; // Çekirdek sayısı
+            // GPU Bilgisi (En kesin mobil ayırt edicidir)
+            try {
+                const gl = document.createElement('canvas').getContext('webgl');
+                const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+                id += gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
+            } catch(e) {}
+            return btoa(id);
+        }
+
+        const deviceKey = getMobileID();
+
+        if(localStorage.getItem('mob_spin_' + deviceKey)) {
+            btn.disabled = true;
+            document.getElementById('msg').innerText = "Bu cihazdan kullanım yapılmıştır.";
+        }
+
+        function draw() {
+            const arc = (Math.PI * 2) / ITEMS.length;
+            ITEMS.forEach((s, i) => {
+                ctx.beginPath();
+                ctx.moveTo(250, 250);
+                ctx.arc(250, 250, 245, i * arc, (i + 1) * arc);
+                ctx.fillStyle = s.c;
+                ctx.fill();
+                ctx.save();
+                ctx.translate(250, 250);
+                ctx.rotate(i * arc + arc / 2);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 18px Poppins";
+                ctx.fillText(s.t, 100, 7);
+                ctx.restore();
+            });
+        }
+
+        btn.onclick = () => {
+            btn.disabled = true;
+            
+            // Sıralı Dağıtım
+            let idx = parseInt(localStorage.getItem('mob_seq') || "0");
+            const activeList = ITEMS.filter(x => x.active);
+            const win = activeList[idx % activeList.length];
+            const winIdx = ITEMS.findIndex(x => x.t === win.t);
+
+            const step = 360 / ITEMS.length;
+            const rot = (9 * 360) + (270 - (winIdx * step) - (step / 2));
+
+            canvas.style.transform = `rotate(${rot}deg)`;
+
+            setTimeout(() => {
+                confetti({ particleCount: 100, spread: 60, origin: { y: 0.7 } });
+                document.getElementById('p-txt').innerText = win.t + " KAZANDINIZ!";
+                document.getElementById('p-code').innerText = "VLT-" + (100 + Math.floor(Math.random()*899));
+                document.getElementById('pop').style.display = 'flex';
+                
+                // KİLİTLEME
+                localStorage.setItem('mob_spin_' + deviceKey, 'true');
+                localStorage.setItem('mob_seq', (idx + 1).toString());
+            }, 7200);
+        };
+
+        draw();
+    </script>
+</body>
+</html>
